@@ -2,29 +2,40 @@ package com.clinic.consultas_service.service;
 
 import com.clinic.consultas_service.DTO.ConsultaRequestDTO;
 import com.clinic.consultas_service.DTO.ConsultaResponseDTO;
+import com.clinic.consultas_service.client.CitaClient;
 import com.clinic.consultas_service.domain.Consulta;
 import com.clinic.consultas_service.domain.Diagnostico;
 import com.clinic.consultas_service.domain.Receta;
 import com.clinic.consultas_service.domain.SignosVitales;
 import com.clinic.consultas_service.repository.ConsultaRepository;
+import feign.FeignException;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class ConsultaService {
 
+    private static final String REFERENCIA_CITA_INVALIDA = "No se pudo verificar la cita para el paciente y el médico de la consulta";
+
     private final ConsultaRepository consultaRepository;
+    private final CitaClient citaClient;
     private final com.clinic.consultas_service.kafka.ExamenKafkaProducer examenKafkaProducer;
 
     @Transactional
     public ConsultaResponseDTO registrarConsulta(ConsultaRequestDTO dto) {
+        validarCitaAsociada(dto);
+
         SignosVitales signosVitales = null;
         if (dto.getSignosVitales() != null) {
             Double imc = null;
@@ -116,24 +127,52 @@ public class ConsultaService {
         return ConsultaResponseDTO.fromEntity(saved);
     }
 
+    private void validarCitaAsociada(ConsultaRequestDTO dto) {
+        if (dto.getCitaId() == null) {
+            return;
+        }
+
+        CitaClient.ReferenciaCita cita;
+        try {
+            cita = citaClient.obtenerCita(dto.getCitaId());
+        } catch (FeignException.NotFound ex) {
+            throw new IllegalStateException(REFERENCIA_CITA_INVALIDA);
+        } catch (FeignException ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "No se pudo comprobar la cita asociada");
+        }
+
+        if (cita == null || !Objects.equals(cita.id(), dto.getCitaId())
+                || cita.pacienteId() == null || cita.doctorId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "La respuesta de Citas está incompleta");
+        }
+
+        if (!cita.pacienteId().equals(dto.getPacienteId()) || !cita.doctorId().equals(dto.getDoctorId())) {
+            throw new IllegalStateException(REFERENCIA_CITA_INVALIDA);
+        }
+    }
+
+    @Transactional(readOnly = true)
     public List<ConsultaResponseDTO> listarConsultas() {
         return consultaRepository.findAll().stream()
                 .map(ConsultaResponseDTO::fromEntity)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public ConsultaResponseDTO obtenerPorId(Long id) {
         Consulta consulta = consultaRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Consulta médica no encontrada con ID: " + id));
+                .orElseThrow(() -> new EntityNotFoundException("Consulta médica no encontrada con ID: " + id));
         return ConsultaResponseDTO.fromEntity(consulta);
     }
 
+    @Transactional(readOnly = true)
     public List<ConsultaResponseDTO> obtenerPorPaciente(Long pacienteId) {
         return consultaRepository.findByPacienteIdOrderByFechaConsultaDesc(pacienteId).stream()
                 .map(ConsultaResponseDTO::fromEntity)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<ConsultaResponseDTO> obtenerPorDoctor(Long doctorId) {
         return consultaRepository.findByDoctorIdOrderByFechaConsultaDesc(doctorId).stream()
                 .map(ConsultaResponseDTO::fromEntity)

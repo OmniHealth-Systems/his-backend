@@ -2,6 +2,13 @@ server:
   port: 8089
 
 spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          ms-citas:
+            connectTimeout: 1500
+            readTimeout: 2500
   application:
     name: ms-consultas
   profiles:
