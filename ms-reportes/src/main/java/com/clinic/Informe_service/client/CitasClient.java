@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 @FeignClient(name = "cita-service", url = "${feign.client.config.ms-citas.url}")
 public interface CitasClient {
-    @GetMapping("/citas/{id}")
+    @GetMapping("/api/v1/citas/{id}")
     @CircuitBreaker(name = "citasService", fallbackMethod = "fallbackGetCita")
     @Retry(name = "citasService")
     CitaDTO getCitaById(@PathVariable Long id);

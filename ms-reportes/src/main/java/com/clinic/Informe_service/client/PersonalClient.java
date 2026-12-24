@@ -9,6 +9,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 @FeignClient(name = "personal-service", url = "${feign.client.config.ms-usuarios.url}")
 public interface PersonalClient {
 
-    @GetMapping("/doctores/{id}")
+    @GetMapping("/api/v1/doctores/{id}")
     DoctorDTO getDoctorById(@PathVariable Long id);
 }
