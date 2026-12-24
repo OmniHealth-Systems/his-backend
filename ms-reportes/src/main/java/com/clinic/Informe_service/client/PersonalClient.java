@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
 // PersonalClient.java
-@FeignClient(name = "personal-service", url = "${feign.client.config.personal-service.url}")
+@FeignClient(name = "personal-service", url = "${feign.client.config.ms-usuarios.url}")
 public interface PersonalClient {
 
     @GetMapping("/doctores/{id}")

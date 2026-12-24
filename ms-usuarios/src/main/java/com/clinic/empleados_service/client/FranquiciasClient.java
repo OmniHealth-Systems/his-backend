@@ -5,7 +5,7 @@ import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
-@FeignClient(name = "franquicias-service", url = "${feign.client.config.franquicias-service.url}")
+@FeignClient(name = "franquicias-service", url = "${feign.client.config.ms-sedes.url}")
 public interface FranquiciasClient {
 
     @GetMapping("/api/sedes/{sedeId}/disponible")

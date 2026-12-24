@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import java.util.UUID;
 
-@FeignClient(name = "citas-service", url = "${feign.client.config.citas-service.url}")
+@FeignClient(name = "citas-service", url = "${feign.client.config.ms-citas.url}")
 public interface CitaClient {
     @GetMapping("/api/citas/{id}")
     CitaDTO getCitaById(@PathVariable UUID id);

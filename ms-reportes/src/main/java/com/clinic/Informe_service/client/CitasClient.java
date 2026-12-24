@@ -7,7 +7,7 @@ import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
-@FeignClient(name = "cita-service", url = "${feign.client.config.cita-service.url}")
+@FeignClient(name = "cita-service", url = "${feign.client.config.ms-citas.url}")
 public interface CitasClient {
     @GetMapping("/citas/{id}")
     @CircuitBreaker(name = "citasService", fallbackMethod = "fallbackGetCita")
