@@ -47,8 +47,12 @@ public class LogisticaService {
         InsumoHospitalario insumo = insumoRepository.findById(insumoId)
                 .orElseThrow(() -> new EntityNotFoundException("Insumo no encontrado: " + insumoId));
 
+        if (sedeId != null && !sedeId.equals(insumo.getSedeId())) {
+            throw new EntityNotFoundException("Insumo no encontrado en la sede indicada: " + insumoId);
+        }
+
         int stockPrevio = insumo.getStockActual();
-        int stockPosterior = tipo == MovimientoStock.TipoMovimiento.ENTRADA || tipo == MovimientoStock.TipoMovimiento.COMPRA
+        int stockPosterior = tipo == MovimientoStock.TipoMovimiento.INGRESO
                 ? stockPrevio + cantidad
                 : stockPrevio - cantidad;
 
@@ -65,13 +69,12 @@ public class LogisticaService {
 
         MovimientoStock mov = MovimientoStock.builder()
                 .insumo(insumo)
-                .tipo(tipo)
+                .tipoMovimiento(tipo)
                 .cantidad(cantidad)
-                .stockPrevio(stockPrevio)
+                .stockAnterior(stockPrevio)
                 .stockPosterior(stockPosterior)
                 .motivo(motivo)
-                .sedeId(sedeId)
-                .usuarioId(usuarioId)
+                .usuarioResponsableId(usuarioId)
                 .fechaMovimiento(LocalDateTime.now())
                 .build();
         movimientoRepository.save(mov);
