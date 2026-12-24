@@ -1,5 +1,6 @@
 package com.clinic.Gateway_Service.filter;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -13,8 +14,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -31,8 +33,21 @@ public class RateLimiterFilter extends OncePerRequestFilter {
     private static final int MAX_REQUESTS_PER_SECOND = 20;
     private static final String RATE_LIMIT_PREFIX = "ratelimit:ip:";
 
+    private final ObjectMapper objectMapper;
+    private final Clock clock;
+
     @Autowired(required = false)
     private StringRedisTemplate redisTemplate;
+
+    @Autowired
+    public RateLimiterFilter(ObjectMapper objectMapper) {
+        this(objectMapper, Clock.systemUTC());
+    }
+
+    RateLimiterFilter(ObjectMapper objectMapper, Clock clock) {
+        this.objectMapper = objectMapper;
+        this.clock = clock;
+    }
 
     // Fallback en memoria en caso de desconexión temporal de Upstash Redis
     private final ConcurrentHashMap<String, LocalWindow> localRateLimitMap = new ConcurrentHashMap<>();
@@ -58,7 +73,7 @@ public class RateLimiterFilter extends OncePerRequestFilter {
         }
 
         String clientIp = extractClientIp(request);
-        long currentSecond = Instant.now().getEpochSecond();
+        long currentSecond = clock.instant().getEpochSecond();
         long currentCount;
 
         try {
@@ -68,7 +83,7 @@ public class RateLimiterFilter extends OncePerRequestFilter {
                 if (count != null && count == 1) {
                     redisTemplate.expire(key, Duration.ofSeconds(2));
                 }
-                currentCount = (count != null) ? count : 1;
+                currentCount = count != null ? count : checkLocalRateLimit(clientIp, currentSecond);
             } else {
                 currentCount = checkLocalRateLimit(clientIp, currentSecond);
             }
@@ -86,15 +101,13 @@ public class RateLimiterFilter extends OncePerRequestFilter {
             response.setStatus(429); // 429 Too Many Requests
             response.setContentType("application/json;charset=UTF-8");
             response.setHeader("Retry-After", "1");
-            response.getWriter().write("""
-                {
-                    "status": 429,
-                    "error": "Too Many Requests",
-                    "message": "L\u00edmite de peticiones excedido. M\u00e1ximo 20 peticiones por segundo por IP.",
-                    "ip": "%s",
-                    "retryAfterSeconds": 1
-                }
-            """.formatted(clientIp));
+            objectMapper.writeValue(response.getWriter(), Map.of(
+                "status", 429,
+                "error", "Too Many Requests",
+                "message", "Límite de peticiones excedido. Máximo 20 peticiones por segundo por IP.",
+                "ip", clientIp,
+                "retryAfterSeconds", 1
+            ));
             return;
         }
 
@@ -121,8 +134,11 @@ public class RateLimiterFilter extends OncePerRequestFilter {
 
     private String extractClientIp(HttpServletRequest request) {
         String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-            return xForwardedFor.split(",")[0].trim();
+        if (xForwardedFor != null) {
+            String first = xForwardedFor.split(",", 2)[0].trim();
+            if (!first.isEmpty()) {
+                return first;
+            }
         }
         String xRealIp = request.getHeader("X-Real-IP");
         if (xRealIp != null && !xRealIp.isBlank()) {
