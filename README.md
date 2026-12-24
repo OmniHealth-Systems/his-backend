@@ -65,6 +65,35 @@ cada uno con variables de entorno locales, según su `application.yml`.
   Para pruebas locales, sustituye correo, eventos y almacenamiento por dobles
   o servicios temporales.
 
+## Citas con Flyway local
+
+El perfil adicional `migrations` configura Flyway en `classpath:bd` y hace
+que Hibernate valide las tablas. Para una instalación local desde cero,
+crea una base MySQL desechable, configura `DB_URL`, `DB_USERNAME` y
+`DB_PASSWORD` para esa base y arranca Citas con los perfiles
+`dev,migrations`. Conserva las demás dependencias enlazadas a servicios
+locales de prueba.
+
+En una copia histórica representativa, comprueba el esquema y los nombres
+duplicados antes de aplicar cambios:
+
+```sql
+SELECT nombre, COUNT(*) AS filas
+FROM tipo_cita
+GROUP BY nombre
+HAVING COUNT(*) > 1;
+```
+
+Para una copia cuyo esquema corresponda íntegramente a V1, registra una
+línea base explícita en versión 1 con Flyway y aplica V2. Los nombres
+duplicados requieren reconciliación con el propietario de los datos. Nunca
+reuses una línea base de V1 para esquemas de origen desconocido. Conserva una
+copia anterior de la base de prueba para verificar la restauración.
+
+V2 amplía `tipo_cita.nombre` y agrega la unicidad del modelo actual. Mantiene
+los IDs y la clave externa de `cita.tipo_cita_id`. Pacientes y Usuarios
+requieren estrategias independientes para sus diferencias de esquema.
+
 ## Docker
 
 Para construir una imagen local, usa como contexto el módulo que contiene su
