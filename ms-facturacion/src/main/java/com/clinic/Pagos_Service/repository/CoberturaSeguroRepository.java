@@ -9,7 +9,7 @@ import java.util.Optional;
 
 @Repository
 public interface CoberturaSeguroRepository extends JpaRepository<CoberturaSeguro, Long> {
-    List<CoberturaSeguro> findByPacienteId(Long pacienteId);
+    List<CoberturaSeguro> findByComprobante_PacienteId(Long pacienteId);
     Optional<CoberturaSeguro> findByNumeroPoliza(String numeroPoliza);
-    List<CoberturaSeguro> findByAseguradora(String aseguradora);
+    List<CoberturaSeguro> findByNombreAseguradora(String nombreAseguradora);
 }

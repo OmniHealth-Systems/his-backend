@@ -8,5 +8,5 @@ import java.util.List;
 
 @Repository
 public interface DetalleFacturaRepository extends JpaRepository<DetalleFactura, Long> {
-    List<DetalleFactura> findByComprobanteId(Long comprobanteId);
+    List<DetalleFactura> findByComprobante_Id(String comprobanteId);
 }
