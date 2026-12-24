@@ -11,6 +11,7 @@ import org.springframework.kafka.annotation.RetryableTopic;
 import org.springframework.kafka.retrytopic.DltStrategy;
 import org.springframework.retry.annotation.Backoff;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
@@ -38,6 +39,7 @@ public class TurnosKafkaConsumer {
         dltTopicSuffix = "-dlt"
     )
     @KafkaListener(topics = "citas-confirmadas", groupId = "turnos-group")
+    @Transactional
     public void onCitaConfirmada(String message) {
         log.info("[ms-turnos] Evento cita-confirmada recibido: {}", message);
         try {
@@ -50,7 +52,7 @@ public class TurnosKafkaConsumer {
             }
 
             if (citaId != null) {
-                Optional<Turno> turnoOpt = turnoRepository.findByCitaId(citaId);
+                Optional<Turno> turnoOpt = turnoRepository.buscarPorCitaParaActualizar(citaId);
                 if (turnoOpt.isPresent()) {
                     Turno turno = turnoOpt.get();
                     turno.setEstado(Turno.EstadoTurno.RESERVADO);
@@ -76,6 +78,7 @@ public class TurnosKafkaConsumer {
         dltTopicSuffix = "-dlt"
     )
     @KafkaListener(topics = "citas-canceladas", groupId = "turnos-group")
+    @Transactional
     public void onCitaCancelada(String message) {
         log.info("[ms-turnos] Evento cita-cancelada recibido: {}", message);
         try {
@@ -88,7 +91,7 @@ public class TurnosKafkaConsumer {
             }
 
             if (citaId != null) {
-                Optional<Turno> turnoOpt = turnoRepository.findByCitaId(citaId);
+                Optional<Turno> turnoOpt = turnoRepository.buscarPorCitaParaActualizar(citaId);
                 if (turnoOpt.isPresent()) {
                     Turno turno = turnoOpt.get();
                     turno.setEstado(Turno.EstadoTurno.DISPONIBLE);
