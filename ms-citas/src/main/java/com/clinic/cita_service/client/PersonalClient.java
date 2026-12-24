@@ -1,5 +1,6 @@
 package com.clinic.cita_service.client;
 
+import com.clinic.cita_service.exception.ServiceUnavailableException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,7 +19,7 @@ public interface PersonalClient {
 
     default boolean checkDoctorDisponibleFallback(Long doctorId, Throwable throwable) {
         // Fallback: considerar como disponible en contingencia
-        return true;
+        throw new ServiceUnavailableException("No se pudo comprobar la referencia en Usuarios", throwable);
     }
 
     default Long getEspecialidadDoctorFallback(Long doctorId, Throwable throwable) {

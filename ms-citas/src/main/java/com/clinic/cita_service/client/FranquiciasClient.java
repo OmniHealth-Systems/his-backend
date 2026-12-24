@@ -1,5 +1,6 @@
 package com.clinic.cita_service.client;
 
+import com.clinic.cita_service.exception.ServiceUnavailableException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,6 +14,6 @@ public interface FranquiciasClient {
     boolean checkSedeDisponible(@PathVariable("sedeId") Long sedeId);
 
     default boolean checkSedeDisponibleFallback(Long sedeId, Throwable throwable) {
-        return true;
+        throw new ServiceUnavailableException("No se pudo comprobar la referencia en Sedes", throwable);
     }
 }

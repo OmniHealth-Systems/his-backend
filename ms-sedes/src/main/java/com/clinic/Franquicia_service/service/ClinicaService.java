@@ -1,5 +1,4 @@
 package com.clinic.Franquicia_service.service;
-import com.clinic.Franquicia_service.Client.CitasClient;
 import com.clinic.Franquicia_service.domain.Clinica;
 import com.clinic.Franquicia_service.domain.Sede;
 import com.clinic.Franquicia_service.repository.ClinicaRepository;
@@ -16,7 +15,6 @@ import java.util.Optional;
 public class ClinicaService {
     private final ClinicaRepository clinicaRepository;
     private final SedeRepository sedeRepository;
-    private final CitasClient citasClient;
 
     public List<Clinica> findAllClinicas() {
         return clinicaRepository.findAll();
@@ -40,7 +38,8 @@ public class ClinicaService {
         return sedeRepository.findByClinicaId(clinicaId);
     }
 
+    @Transactional(readOnly = true)
     public boolean isSedeDisponible(Long sedeId) {
-        return citasClient.checkSedeDisponible(sedeId);
+        return sedeRepository.existsByIdAndEstado(sedeId, "ACTIVO");
     }
 }

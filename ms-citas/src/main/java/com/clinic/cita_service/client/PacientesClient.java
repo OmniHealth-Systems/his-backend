@@ -1,5 +1,6 @@
 package com.clinic.cita_service.client;
 
+import com.clinic.cita_service.exception.ServiceUnavailableException;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,7 +14,6 @@ public interface PacientesClient {
     boolean checkPacienteExiste(@PathVariable("pacienteId") Long pacienteId);
 
     default boolean checkPacienteExisteFallback(Long pacienteId, Throwable throwable) {
-        // En caso de fallo o fallback, devuelve true para no bloquear el flujo si el servicio se encuentra en degradación controlada
-        return true;
+        throw new ServiceUnavailableException("No se pudo comprobar la referencia en Pacientes", throwable);
     }
 }

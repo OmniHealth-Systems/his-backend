@@ -9,4 +9,5 @@ import java.util.List;
 public interface SedeRepository extends JpaRepository<Sede, Long> {
     List<Sede> findByClinicaId(Long clinicaId);
     List<Sede> findByEstado(String estado);
+    boolean existsByIdAndEstado(Long sedeId, String estado);
 }
