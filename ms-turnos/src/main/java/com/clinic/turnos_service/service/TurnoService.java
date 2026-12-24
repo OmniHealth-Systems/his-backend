@@ -28,7 +28,7 @@ public class TurnoService {
 
     @Transactional
     public Turno reservarTurno(Long turnoId, Long citaId) {
-        Turno turno = turnoRepository.findById(turnoId)
+        Turno turno = turnoRepository.buscarPorIdParaActualizar(turnoId)
                 .orElseThrow(() -> new EntityNotFoundException("Turno no encontrado con ID: " + turnoId));
         if (turno.getEstado() != Turno.EstadoTurno.DISPONIBLE) {
             throw new IllegalStateException("El turno no está disponible para reserva.");
@@ -40,7 +40,7 @@ public class TurnoService {
 
     @Transactional
     public Turno liberarTurno(Long citaId) {
-        Turno turno = turnoRepository.findByCitaId(citaId)
+        Turno turno = turnoRepository.buscarPorCitaParaActualizar(citaId)
                 .orElseThrow(() -> new EntityNotFoundException("No se encontró turno asignado a la cita: " + citaId));
         turno.setEstado(Turno.EstadoTurno.DISPONIBLE);
         turno.setCitaId(null);
