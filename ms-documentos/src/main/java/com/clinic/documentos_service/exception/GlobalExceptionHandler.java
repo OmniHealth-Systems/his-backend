@@ -29,6 +29,11 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, "Error de validación", errors, req.getRequestURI());
     }
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, Object>> handleInvalidInput(IllegalArgumentException ex, HttpServletRequest req) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "Error de validación", ex.getMessage(), req.getRequestURI());
+    }
+
     @ExceptionHandler(java.io.IOException.class)
     public ResponseEntity<Map<String, Object>> handleIOException(java.io.IOException ex, HttpServletRequest req) {
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "Error de almacenamiento S3",

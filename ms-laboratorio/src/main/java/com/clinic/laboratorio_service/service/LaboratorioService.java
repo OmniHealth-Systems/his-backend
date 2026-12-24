@@ -6,6 +6,7 @@ import com.clinic.laboratorio_service.domain.ExamenCatalogo;
 import com.clinic.laboratorio_service.domain.OrdenLaboratorio;
 import com.clinic.laboratorio_service.repository.ExamenCatalogoRepository;
 import com.clinic.laboratorio_service.repository.OrdenLaboratorioRepository;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,7 +62,7 @@ public class LaboratorioService {
         List<DetalleOrden> detalles = new ArrayList<>();
         for (Long examenId : request.getExamenesIds()) {
             ExamenCatalogo examen = examenRepository.findById(examenId)
-                    .orElseThrow(() -> new RuntimeException("Examen de laboratorio no encontrado con ID: " + examenId));
+                    .orElseThrow(() -> new EntityNotFoundException("Examen de laboratorio no encontrado con ID: " + examenId));
 
             DetalleOrden detalle = DetalleOrden.builder()
                     .examen(examen)
@@ -100,7 +101,7 @@ public class LaboratorioService {
 
     public OrdenLaboratorioResponseDTO obtenerPorId(Long id) {
         OrdenLaboratorio orden = ordenRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Orden de laboratorio no encontrada con ID: " + id));
+                .orElseThrow(() -> new EntityNotFoundException("Orden de laboratorio no encontrada con ID: " + id));
         return OrdenLaboratorioResponseDTO.fromEntity(orden);
     }
 
@@ -114,12 +115,17 @@ public class LaboratorioService {
     @Transactional
     public OrdenLaboratorioResponseDTO registrarResultadoDetalle(Long ordenId, Long detalleId, ResultadoLaboratorioDTO resultadoDTO) {
         OrdenLaboratorio orden = ordenRepository.findById(ordenId)
-                .orElseThrow(() -> new RuntimeException("Orden de laboratorio no encontrada con ID: " + ordenId));
+                .orElseThrow(() -> new EntityNotFoundException("Orden de laboratorio no encontrada con ID: " + ordenId));
 
         DetalleOrden detalle = orden.getDetalles().stream()
                 .filter(d -> d.getId().equals(detalleId))
                 .findFirst()
-                .orElseThrow(() -> new RuntimeException("Detalle de orden no encontrado con ID: " + detalleId));
+                .orElseThrow(() -> new EntityNotFoundException("Detalle de orden no encontrado con ID: " + detalleId));
+
+        if (orden.getEstado() == OrdenLaboratorio.EstadoOrden.CANCELADA
+                || orden.getEstado() == OrdenLaboratorio.EstadoOrden.ENTREGADA) {
+            throw new IllegalStateException("El estado de la orden no admite resultados");
+        }
 
         detalle.setResultado(resultadoDTO.getResultado());
         if (resultadoDTO.getValoresReferencia() != null) {
@@ -146,7 +152,7 @@ public class LaboratorioService {
     @Transactional
     public void cambiarEstadoOrden(Long id, OrdenLaboratorio.EstadoOrden nuevoEstado) {
         OrdenLaboratorio orden = ordenRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Orden no encontrada"));
+                .orElseThrow(() -> new EntityNotFoundException("Orden no encontrada"));
         orden.setEstado(nuevoEstado);
         ordenRepository.save(orden);
     }

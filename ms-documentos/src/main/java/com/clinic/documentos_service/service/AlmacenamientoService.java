@@ -2,6 +2,7 @@ package com.clinic.documentos_service.service;
 
 import com.clinic.documentos_service.domain.Documento;
 import com.clinic.documentos_service.repository.DocumentoRepository;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -38,6 +39,10 @@ public class AlmacenamientoService {
      */
     public Documento subirDocumento(MultipartFile file, Documento.TipoDocumento tipo,
                                      String entidadOrigen, String entidadId, Long pacienteId) throws IOException {
+        if (file.isEmpty()) {
+            throw new IllegalArgumentException("El archivo está vacío");
+        }
+
         String s3Key = "omnihis/" + entidadOrigen + "/" + entidadId + "/" + UUID.randomUUID() + "_" + file.getOriginalFilename();
 
         PutObjectRequest putRequest = PutObjectRequest.builder()
@@ -46,7 +51,9 @@ public class AlmacenamientoService {
                 .contentType(file.getContentType())
                 .build();
 
-        s3Client.putObject(putRequest, RequestBody.fromInputStream(file.getInputStream(), file.getSize()));
+        try (var contenido = file.getInputStream()) {
+            s3Client.putObject(putRequest, RequestBody.fromInputStream(contenido, file.getSize()));
+        }
 
         String s3Url = endpoint + "/" + bucketName + "/" + s3Key;
 
@@ -70,7 +77,8 @@ public class AlmacenamientoService {
     /** Genera una URL pre-firmada de acceso temporal (15 minutos) */
     public String generarPresignedUrl(String documentoId) {
         Documento doc = documentoRepository.findById(documentoId)
-                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Documento no encontrado: " + documentoId));
+                .filter(documento -> documento.getEstado() != Documento.EstadoDocumento.ELIMINADO)
+                .orElseThrow(() -> new EntityNotFoundException("Documento no encontrado: " + documentoId));
 
         GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
                 .signatureDuration(Duration.ofMinutes(15))

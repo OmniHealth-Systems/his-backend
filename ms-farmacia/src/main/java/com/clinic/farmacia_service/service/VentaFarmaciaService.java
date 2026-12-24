@@ -38,6 +38,13 @@ public class VentaFarmaciaService {
 
     @Transactional
     public VentaFarmacia procesarVentaPOS(VentaFarmacia venta, List<DetalleVentaFarmacia> items) {
+        if (items == null || items.isEmpty()) {
+            throw new IllegalArgumentException("La venta debe contener al menos un medicamento");
+        }
+        for (DetalleVentaFarmacia item : items) {
+            validarLinea(item);
+        }
+
         String numVenta = "POS-" + System.currentTimeMillis() % 10000000;
         venta.setNumeroVenta(numVenta);
         if (venta.getEstadoVenta() == null) {
@@ -87,5 +94,15 @@ public class VentaFarmaciaService {
 
         log.info("[ms-farmacia][POS] Venta directa {} registrada por un total de S/ {}", numVenta, venta.getTotal());
         return ventaRepository.save(venta);
+    }
+
+    private void validarLinea(DetalleVentaFarmacia item) {
+        if (item == null || item.getMedicamento() == null || item.getMedicamento().getId() == null
+                || item.getCantidad() == null || item.getCantidad() <= 0) {
+            throw new IllegalArgumentException("Cada línea requiere un medicamento y una cantidad positiva");
+        }
+        if (item.getPrecioUnitario() == null || item.getPrecioUnitario().signum() < 0) {
+            throw new IllegalArgumentException("El precio unitario debe ser un importe no negativo");
+        }
     }
 }
