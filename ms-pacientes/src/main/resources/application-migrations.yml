@@ -1,0 +1,7 @@
+spring:
+  flyway:
+    locations: classpath:db/pacientes-current
+    baseline-on-migrate: false
+  jpa:
+    hibernate:
+      ddl-auto: validate
