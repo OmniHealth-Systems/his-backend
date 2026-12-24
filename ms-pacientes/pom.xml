@@ -94,7 +94,11 @@
 		<dependency>
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-core</artifactId>
-			<version>10.7.0</version> <!-- Asegúrate de usar la última versión disponible -->
+		</dependency>
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-mysql</artifactId>
+			<scope>runtime</scope>
 		</dependency>
 		<!-- Sentry SDK Exception Tracking -->
 		<dependency>
