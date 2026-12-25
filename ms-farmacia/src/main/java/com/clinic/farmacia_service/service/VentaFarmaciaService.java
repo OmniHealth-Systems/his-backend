@@ -17,6 +17,8 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -54,9 +56,21 @@ public class VentaFarmaciaService {
         BigDecimal subtotal = BigDecimal.ZERO;
         List<DetalleVentaFarmacia> detallesProcesados = new ArrayList<>();
 
+        Map<Long, Medicamento> inventario = new HashMap<>();
+        List<Long> idsMedicamento = items.stream()
+                .map(item -> item.getMedicamento().getId())
+                .distinct()
+                .sorted()
+                .toList();
+        for (Long id : idsMedicamento) {
+            Medicamento medicamento = medicamentoRepository.buscarParaMovimiento(id)
+                    .orElseThrow(() -> new EntityNotFoundException("Medicamento no encontrado: " + id));
+            inventario.put(id, medicamento);
+        }
+
         for (DetalleVentaFarmacia item : items) {
-            Medicamento med = medicamentoRepository.findById(item.getMedicamento().getId())
-                    .orElseThrow(() -> new EntityNotFoundException("Medicamento no encontrado: " + item.getMedicamento().getId()));
+            Medicamento med = inventario.get(item.getMedicamento().getId());
+            item.setMedicamento(med);
 
             if (med.getStockActual() < item.getCantidad()) {
                 throw new IllegalStateException("Stock insuficiente para '" + med.getNombre() + "'. Solicitado: " + item.getCantidad() + ", Disponible: " + med.getStockActual());

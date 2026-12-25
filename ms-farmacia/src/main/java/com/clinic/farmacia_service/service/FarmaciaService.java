@@ -7,8 +7,8 @@ import com.clinic.farmacia_service.domain.MovimientoInventario;
 import com.clinic.farmacia_service.event.RecetaEmitidaEvent;
 import com.clinic.farmacia_service.repository.MedicamentoRepository;
 import com.clinic.farmacia_service.repository.MovimientoInventarioRepository;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,7 +16,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class FarmaciaService {
@@ -32,7 +31,7 @@ public class FarmaciaService {
 
     public MedicamentoDTO obtenerPorId(Long id) {
         Medicamento m = medicamentoRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Medicamento no encontrado con ID: " + id));
+                .orElseThrow(() -> new EntityNotFoundException("Medicamento no encontrado con ID: " + id));
         return mapToDTO(m);
     }
 
@@ -72,7 +71,7 @@ public class FarmaciaService {
 
     @Transactional
     public MedicamentoDTO registrarMovimiento(MovimientoStockDTO dto) {
-        Medicamento m = medicamentoRepository.findById(dto.getMedicamentoId())
+        Medicamento m = medicamentoRepository.buscarParaMovimiento(dto.getMedicamentoId())
                 .orElseThrow(() -> new RuntimeException("Medicamento no encontrado con ID: " + dto.getMedicamentoId()));
 
         int stockPrevio = m.getStockActual();
@@ -80,12 +79,17 @@ public class FarmaciaService {
         MovimientoInventario.TipoMovimiento tipoMov = MovimientoInventario.TipoMovimiento.valueOf(dto.getTipo());
 
         if (tipoMov == MovimientoInventario.TipoMovimiento.ENTRADA_COMPRA) {
+            if ((long) stockPrevio + dto.getCantidad() > Integer.MAX_VALUE) {
+                throw new IllegalStateException("El ingreso supera el límite de stock del medicamento");
+            }
             stockPosterior += dto.getCantidad();
         } else if (tipoMov == MovimientoInventario.TipoMovimiento.SALIDA_MANUAL || tipoMov == MovimientoInventario.TipoMovimiento.AJUSTE_INVENTARIO) {
             if (stockPrevio < dto.getCantidad()) {
-                throw new RuntimeException("Stock insuficiente. Stock actual: " + stockPrevio);
+                throw new IllegalStateException("Stock insuficiente. Stock actual: " + stockPrevio);
             }
             stockPosterior -= dto.getCantidad();
+        } else {
+            throw new IllegalArgumentException("El tipo de movimiento no corresponde a una operación manual");
         }
 
         m.setStockActual(stockPosterior);
@@ -105,58 +109,41 @@ public class FarmaciaService {
         return mapToDTO(m);
     }
 
-    /**
-     * Deducción automática activada por evento Kafka (RecetaEmitidaEvent)
-     */
     @Transactional
     public void deducirStockPorReceta(RecetaEmitidaEvent event) {
-        log.info("Deduciendo stock para receta emitida: {} en consulta ID: {}", event.getMedicamento(), event.getConsultaId());
-
-        // Buscar medicamento por coincidencia de nombre o código
-        List<Medicamento> encontrados = medicamentoRepository
-                .findByNombreContainingIgnoreCaseOrPrincipioActivoContainingIgnoreCase(event.getMedicamento(), event.getMedicamento());
-
-        Medicamento target = null;
-        if (!encontrados.isEmpty()) {
-            target = encontrados.get(0);
-        } else {
-            // Si no existe, crear registro automático en catálogo de farmacia
-            target = Medicamento.builder()
-                    .codigo("MED-" + Math.abs(event.getMedicamento().hashCode() % 10000))
-                    .nombre(event.getMedicamento())
-                    .principioActivo(event.getMedicamento())
-                    .presentacion(event.getDosis() != null ? event.getDosis() : "Estándar")
-                    .stockActual(50) // Stock inicial de cortesía para simulación
-                    .stockMinimo(10)
-                    .precioUnitario(new java.math.BigDecimal("15.00"))
-                    .activo(true)
-                    .build();
-            target = medicamentoRepository.save(target);
+        String referencia = event.getMedicamento();
+        Integer cantidad = event.getCantidadDeducir();
+        if (referencia == null || referencia.isBlank() || cantidad == null || cantidad <= 0) {
+            throw new IllegalArgumentException("La receta requiere un medicamento y una cantidad positiva");
         }
 
-        int cantidadADeducir = (event.getCantidadDeducir() != null && event.getCantidadDeducir() > 0) 
-                ? event.getCantidadDeducir() : 1;
+        List<Medicamento> encontrados = medicamentoRepository.buscarActivosParaReceta(referencia.trim());
+        if (encontrados.isEmpty()) {
+            throw new EntityNotFoundException("No se encontró el medicamento de la receta en el inventario");
+        }
+        if (encontrados.size() != 1) {
+            throw new IllegalStateException("La referencia de medicamento de la receta es ambigua");
+        }
 
-        int stockPrevio = target.getStockActual();
-        int stockPosterior = Math.max(0, stockPrevio - cantidadADeducir);
+        Medicamento medicamento = encontrados.getFirst();
+        int stockPrevio = medicamento.getStockActual();
+        if (stockPrevio < cantidad) {
+            throw new IllegalStateException("Stock insuficiente para dispensar la receta");
+        }
 
-        target.setStockActual(stockPosterior);
-        medicamentoRepository.save(target);
-
-        MovimientoInventario mov = MovimientoInventario.builder()
-                .medicamento(target)
+        int stockPosterior = stockPrevio - cantidad;
+        medicamento.setStockActual(stockPosterior);
+        medicamentoRepository.save(medicamento);
+        movimientoRepository.save(MovimientoInventario.builder()
+                .medicamento(medicamento)
                 .tipo(MovimientoInventario.TipoMovimiento.DEDUCCION_RECETA_KAFKA)
-                .cantidad(cantidadADeducir)
+                .cantidad(cantidad)
                 .stockPrevio(stockPrevio)
                 .stockPosterior(stockPosterior)
-                .motivo("Dispensación automática por Receta Médica - Consulta #" + event.getConsultaId() + " (" + event.getIndicaciones() + ")")
+                .motivo("Dispensación automática por receta médica")
                 .consultaId(event.getConsultaId())
                 .fechaMovimiento(LocalDateTime.now())
-                .build();
-
-        movimientoRepository.save(mov);
-        log.info("Stock deducido con éxito. Medicamento: {}, Stock Previo: {}, Stock Posterior: {}", 
-                target.getNombre(), stockPrevio, stockPosterior);
+                .build());
     }
 
     private MedicamentoDTO mapToDTO(Medicamento m) {

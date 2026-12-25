@@ -44,7 +44,7 @@ class VentaFarmaciaServiceTest {
 
     @Test
     void noRegistraVentaSiFaltaStock() {
-        when(medicamentos.findById(9L)).thenReturn(Optional.of(Medicamento.builder()
+        when(medicamentos.buscarParaMovimiento(9L)).thenReturn(Optional.of(Medicamento.builder()
                 .id(9L).nombre("Artículo sintético").stockActual(1).build()));
         assertThatThrownBy(() -> servicio.procesarVentaPOS(new VentaFarmacia(),
                 List.of(linea(2, BigDecimal.ONE))))
