@@ -34,6 +34,13 @@ public class LogisticaService {
     }
 
     public InsumoHospitalario guardarInsumo(InsumoHospitalario insumo) {
+        if (insumo.getId() != null) {
+            throw new IllegalArgumentException("El alta de un insumo no admite un identificador existente");
+        }
+        if (insumo.getStockActual() == null || insumo.getStockActual() < 0
+                || insumo.getStockMinimo() == null || insumo.getStockMinimo() < 0) {
+            throw new IllegalArgumentException("El stock inicial y el mínimo deben ser no negativos");
+        }
         insumo.setFechaUltimaActualizacion(LocalDateTime.now());
         if (insumo.getEstado() == null) {
             insumo.setEstado(InsumoHospitalario.EstadoInsumo.ACTIVO);

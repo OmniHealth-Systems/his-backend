@@ -92,6 +92,24 @@ class LogisticaServiceTest {
         verifyNoInteractions(movimientos);
     }
 
+    @Test
+    void altaConIdNoSobrescribeElSaldoDeOtroInsumo() {
+        var existente = InsumoHospitalario.builder().id(17L).stockActual(99).stockMinimo(4).build();
+
+        assertThrows(IllegalArgumentException.class, () -> service.guardarInsumo(existente));
+
+        verifyNoInteractions(insumos, movimientos);
+    }
+
+    @Test
+    void altaConStockNegativoNoPersisteElInsumo() {
+        var invalido = InsumoHospitalario.builder().stockActual(-1).stockMinimo(4).build();
+
+        assertThrows(IllegalArgumentException.class, () -> service.guardarInsumo(invalido));
+
+        verifyNoInteractions(insumos, movimientos);
+    }
+
     private InsumoHospitalario insumoConStock(int stock) {
         var insumo = InsumoHospitalario.builder()
             .id(17L)
