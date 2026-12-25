@@ -8,9 +8,12 @@ import com.clinic.consultas_service.domain.Diagnostico;
 import com.clinic.consultas_service.domain.Receta;
 import com.clinic.consultas_service.domain.SignosVitales;
 import com.clinic.consultas_service.repository.ConsultaRepository;
+import com.clinic.consultas_service.event.ExamenSolicitadoEvent;
+import com.clinic.consultas_service.event.RecetaEmitidaEvent;
 import feign.FeignException;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +33,7 @@ public class ConsultaService {
 
     private final ConsultaRepository consultaRepository;
     private final CitaClient citaClient;
-    private final com.clinic.consultas_service.kafka.ExamenKafkaProducer examenKafkaProducer;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public ConsultaResponseDTO registrarConsulta(ConsultaRequestDTO dto) {
@@ -95,7 +98,7 @@ public class ConsultaService {
         Consulta saved = consultaRepository.save(consulta);
 
         if (Boolean.TRUE.equals(saved.getRequiereExamenLaboratorio()) && saved.getExamenesSolicitados() != null) {
-            com.clinic.consultas_service.event.ExamenSolicitadoEvent event = com.clinic.consultas_service.event.ExamenSolicitadoEvent.builder()
+            ExamenSolicitadoEvent event = ExamenSolicitadoEvent.builder()
                     .consultaId(saved.getId())
                     .pacienteId(saved.getPacienteId())
                     .doctorId(saved.getDoctorId())
@@ -103,12 +106,12 @@ public class ConsultaService {
                     .indicacionesClinicas(saved.getPlanTratamiento())
                     .fechaSolicitud(saved.getFechaConsulta().toString())
                     .build();
-            examenKafkaProducer.emitirExamenSolicitado(event);
+            eventPublisher.publishEvent(event);
         }
 
         if (saved.getRecetas() != null && !saved.getRecetas().isEmpty()) {
             for (Receta receta : saved.getRecetas()) {
-                com.clinic.consultas_service.event.RecetaEmitidaEvent recetaEvent = com.clinic.consultas_service.event.RecetaEmitidaEvent.builder()
+                RecetaEmitidaEvent recetaEvent = RecetaEmitidaEvent.builder()
                         .consultaId(saved.getId())
                         .pacienteId(saved.getPacienteId())
                         .doctorId(saved.getDoctorId())
@@ -120,7 +123,7 @@ public class ConsultaService {
                         .indicaciones(receta.getIndicaciones())
                         .fechaEmision(saved.getFechaConsulta().toString())
                         .build();
-                examenKafkaProducer.emitirRecetaEmitida(recetaEvent);
+                eventPublisher.publishEvent(recetaEvent);
             }
         }
 

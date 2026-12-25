@@ -1,6 +1,11 @@
 package com.clinic.consultas_service;
 
+import com.clinic.consultas_service.DTO.ConsultaRequestDTO;
+import com.clinic.consultas_service.event.ExamenSolicitadoEvent;
+import com.clinic.consultas_service.event.RecetaEmitidaEvent;
 import com.clinic.consultas_service.repository.ConsultaRepository;
+import com.clinic.consultas_service.service.ConsultaService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -11,6 +16,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -23,6 +31,10 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 @EnabledIfEnvironmentVariable(named = "SPRING_DATASOURCE_URL",
         matches = "^jdbc:mysql://127\\.0\\.0\\.1:[0-9]{1,5}/his_codex_consultas\\?.+$")
@@ -41,6 +53,18 @@ class ConsultasHttpIntegrationTests {
 
     @Autowired
     private ConsultaRepository consultas;
+
+    @Autowired
+    private ConsultaService servicio;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @MockitoBean
+    private KafkaTemplate<String, Object> kafka;
 
     @DynamicPropertySource
     static void configurarCitas(DynamicPropertyRegistry registry) {
@@ -98,6 +122,33 @@ class ConsultasHttpIntegrationTests {
     void distingueUnFalloDeCitasDeUnaRespuestaIncompleta() {
         verificarRechazo(72L, 12L, HttpStatus.SERVICE_UNAVAILABLE);
         verificarRechazo(73L, 12L, HttpStatus.BAD_GATEWAY);
+    }
+
+    @Test
+    void emiteOrdenesSoloDespuesDelCommit() {
+        var payload = new LinkedHashMap<>(solicitud(71L, 12L));
+        payload.put("requiereExamenLaboratorio", true);
+        payload.put("examenesSolicitados", "Examen sintético");
+        payload.put("recetas", List.of(Map.of(
+                "medicamento", "Producto sintético", "dosis", "1", "frecuencia", "Prueba", "duracion", "Prueba")));
+        var dto = objectMapper.convertValue(payload, ConsultaRequestDTO.class);
+        long before = consultas.count();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            servicio.registrarConsulta(dto);
+            verifyNoInteractions(kafka);
+            status.setRollbackOnly();
+        });
+
+        assertThat(consultas.count()).isEqualTo(before);
+        verifyNoInteractions(kafka);
+
+        var response = http.postForEntity(CONSULTAS, payload, JsonNode.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        var id = response.getBody().path("id").asText();
+        assertThat(consultas.count()).isEqualTo(before + 1);
+        verify(kafka).send(eq("examenes-solicitados"), eq(id), isA(ExamenSolicitadoEvent.class));
+        verify(kafka).send(eq("recetas-emitidas"), eq(id), isA(RecetaEmitidaEvent.class));
     }
 
     private void verificarRechazo(Long citaId, Long pacienteId, HttpStatus status) {

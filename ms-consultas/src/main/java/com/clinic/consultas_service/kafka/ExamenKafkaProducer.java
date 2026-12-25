@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 @Slf4j
 @Service
@@ -17,6 +18,7 @@ public class ExamenKafkaProducer {
 
     private final KafkaTemplate<String, Object> kafkaTemplate;
 
+    @TransactionalEventListener
     public void emitirExamenSolicitado(ExamenSolicitadoEvent event) {
         try {
             log.info("Emitiendo evento ExamenSolicitadoEvent para consulta ID: {} a Confluent Cloud topic: {}", 
@@ -27,10 +29,11 @@ public class ExamenKafkaProducer {
         }
     }
 
+    @TransactionalEventListener
     public void emitirRecetaEmitida(RecetaEmitidaEvent event) {
         try {
-            log.info("Emitiendo evento RecetaEmitidaEvent para medicamento: '{}' en consulta ID: {} a topic: {}", 
-                    event.getMedicamento(), event.getConsultaId(), TOPIC_RECETAS_EMITIDAS);
+            log.info("Emitiendo evento RecetaEmitidaEvent para consulta ID: {} a topic: {}",
+                    event.getConsultaId(), TOPIC_RECETAS_EMITIDAS);
             kafkaTemplate.send(TOPIC_RECETAS_EMITIDAS, String.valueOf(event.getConsultaId()), event);
         } catch (Exception e) {
             log.error("Error al emitir RecetaEmitidaEvent a Kafka: {}", e.getMessage(), e);
