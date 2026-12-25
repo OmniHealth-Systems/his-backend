@@ -30,7 +30,7 @@ class LaboratorioServiceTest {
     void conservaElEstadoYResultadoDeUnaOrdenCerrada(OrdenLaboratorio.EstadoOrden estado) {
         var detalle = DetalleOrden.builder().id(70L).resultado("Resultado original").build();
         var orden = OrdenLaboratorio.builder().id(12L).estado(estado).detalles(List.of(detalle)).build();
-        when(ordenes.findById(12L)).thenReturn(Optional.of(orden));
+        when(ordenes.findForUpdate(12L)).thenReturn(Optional.of(orden));
 
         assertThatThrownBy(() -> servicio.registrarResultadoDetalle(12L, 70L, resultado()))
                 .isInstanceOf(IllegalStateException.class);
@@ -44,10 +44,23 @@ class LaboratorioServiceTest {
         var detalle = DetalleOrden.builder().id(70L).build();
         var orden = OrdenLaboratorio.builder()
                 .id(12L).estado(OrdenLaboratorio.EstadoOrden.PENDIENTE).detalles(List.of(detalle)).build();
-        when(ordenes.findById(12L)).thenReturn(Optional.of(orden));
+        when(ordenes.findForUpdate(12L)).thenReturn(Optional.of(orden));
 
         assertThatThrownBy(() -> servicio.registrarResultadoDetalle(12L, 71L, resultado()))
                 .isInstanceOf(EntityNotFoundException.class);
+        verify(ordenes, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = OrdenLaboratorio.EstadoOrden.class, names = {"ENTREGADA", "CANCELADA"})
+    void impideReabrirUnaOrdenCerrada(OrdenLaboratorio.EstadoOrden estado) {
+        var orden = OrdenLaboratorio.builder().id(12L).estado(estado).build();
+        when(ordenes.findForUpdate(12L)).thenReturn(Optional.of(orden));
+
+        servicio.cambiarEstadoOrden(12L, estado);
+        assertThatThrownBy(() -> servicio.cambiarEstadoOrden(12L, OrdenLaboratorio.EstadoOrden.PENDIENTE))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(orden.getEstado()).isEqualTo(estado);
         verify(ordenes, never()).save(any());
     }
 

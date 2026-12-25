@@ -114,7 +114,7 @@ public class LaboratorioService {
     // --- Registro de Resultados ---
     @Transactional
     public OrdenLaboratorioResponseDTO registrarResultadoDetalle(Long ordenId, Long detalleId, ResultadoLaboratorioDTO resultadoDTO) {
-        OrdenLaboratorio orden = ordenRepository.findById(ordenId)
+        OrdenLaboratorio orden = ordenRepository.findForUpdate(ordenId)
                 .orElseThrow(() -> new EntityNotFoundException("Orden de laboratorio no encontrada con ID: " + ordenId));
 
         DetalleOrden detalle = orden.getDetalles().stream()
@@ -151,8 +151,15 @@ public class LaboratorioService {
 
     @Transactional
     public void cambiarEstadoOrden(Long id, OrdenLaboratorio.EstadoOrden nuevoEstado) {
-        OrdenLaboratorio orden = ordenRepository.findById(id)
+        OrdenLaboratorio orden = ordenRepository.findForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("Orden no encontrada"));
+        var actual = orden.getEstado();
+        if (actual == nuevoEstado) {
+            return;
+        }
+        if (actual == OrdenLaboratorio.EstadoOrden.CANCELADA || actual == OrdenLaboratorio.EstadoOrden.ENTREGADA) {
+            throw new IllegalStateException("La orden de laboratorio ya está cerrada");
+        }
         orden.setEstado(nuevoEstado);
         ordenRepository.save(orden);
     }
