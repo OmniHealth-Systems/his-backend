@@ -20,23 +20,28 @@ public class ExamenKafkaProducer {
 
     @TransactionalEventListener
     public void emitirExamenSolicitado(ExamenSolicitadoEvent event) {
-        try {
-            log.info("Emitiendo evento ExamenSolicitadoEvent para consulta ID: {} a Confluent Cloud topic: {}", 
-                    event.getConsultaId(), TOPIC_EXAMENES_SOLICITADOS);
-            kafkaTemplate.send(TOPIC_EXAMENES_SOLICITADOS, String.valueOf(event.getConsultaId()), event);
-        } catch (Exception e) {
-            log.error("Error al emitir ExamenSolicitadoEvent a Kafka: {}", e.getMessage(), e);
-        }
+        publicar(TOPIC_EXAMENES_SOLICITADOS, event.getConsultaId(), event);
     }
 
     @TransactionalEventListener
     public void emitirRecetaEmitida(RecetaEmitidaEvent event) {
+        publicar(TOPIC_RECETAS_EMITIDAS, event.getConsultaId(), event);
+    }
+
+    private void publicar(String topic, Long consultaId, Object event) {
         try {
-            log.info("Emitiendo evento RecetaEmitidaEvent para consulta ID: {} a topic: {}",
-                    event.getConsultaId(), TOPIC_RECETAS_EMITIDAS);
-            kafkaTemplate.send(TOPIC_RECETAS_EMITIDAS, String.valueOf(event.getConsultaId()), event);
-        } catch (Exception e) {
-            log.error("Error al emitir RecetaEmitidaEvent a Kafka: {}", e.getMessage(), e);
+            kafkaTemplate.send(topic, String.valueOf(consultaId), event).whenComplete((resultado, error) -> {
+                if (error != null) {
+                    registrarFallo(topic, consultaId, error);
+                }
+            });
+        } catch (RuntimeException error) {
+            registrarFallo(topic, consultaId, error);
         }
+    }
+
+    private void registrarFallo(String topic, Long consultaId, Throwable error) {
+        log.error("Kafka no confirmó el evento clínico. topic={}, consultaId={}, tipoError={}",
+                topic, consultaId, error.getClass().getSimpleName());
     }
 }
