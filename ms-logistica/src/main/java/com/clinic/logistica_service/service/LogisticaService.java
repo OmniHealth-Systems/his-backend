@@ -30,7 +30,7 @@ public class LogisticaService {
     }
 
     public List<InsumoHospitalario> listarAlertasStockMinimo() {
-        return insumoRepository.findByStockActualLessThanEqual(10);
+        return insumoRepository.findConStockMinimo();
     }
 
     public InsumoHospitalario guardarInsumo(InsumoHospitalario insumo) {
@@ -44,7 +44,11 @@ public class LogisticaService {
     @Transactional
     public InsumoHospitalario registrarMovimiento(Long insumoId, int cantidad, MovimientoStock.TipoMovimiento tipo,
                                                   String motivo, Long sedeId, Long usuarioId) {
-        InsumoHospitalario insumo = insumoRepository.findById(insumoId)
+        if (cantidad <= 0) {
+            throw new IllegalArgumentException("La cantidad debe ser positiva");
+        }
+
+        InsumoHospitalario insumo = insumoRepository.buscarParaMovimiento(insumoId)
                 .orElseThrow(() -> new EntityNotFoundException("Insumo no encontrado: " + insumoId));
 
         if (sedeId != null && !sedeId.equals(insumo.getSedeId())) {
@@ -52,18 +56,24 @@ public class LogisticaService {
         }
 
         int stockPrevio = insumo.getStockActual();
-        int stockPosterior = tipo == MovimientoStock.TipoMovimiento.INGRESO
-                ? stockPrevio + cantidad
-                : stockPrevio - cantidad;
+        long stockCalculado = tipo == MovimientoStock.TipoMovimiento.INGRESO
+                ? (long) stockPrevio + cantidad
+                : (long) stockPrevio - cantidad;
 
-        if (stockPosterior < 0) {
+        if (stockCalculado < 0) {
             throw new IllegalStateException("Stock insuficiente para realizar la salida del insumo.");
         }
 
+        if (stockCalculado > Integer.MAX_VALUE) {
+            throw new IllegalStateException("El ingreso supera el límite de stock del insumo.");
+        }
+        int stockPosterior = (int) stockCalculado;
         insumo.setStockActual(stockPosterior);
         insumo.setFechaUltimaActualizacion(LocalDateTime.now());
-        if (stockPosterior == 0) {
+        if (stockPosterior == 0 && insumo.getEstado() == InsumoHospitalario.EstadoInsumo.ACTIVO) {
             insumo.setEstado(InsumoHospitalario.EstadoInsumo.AGOTADO);
+        } else if (stockPosterior > 0 && insumo.getEstado() == InsumoHospitalario.EstadoInsumo.AGOTADO) {
+            insumo.setEstado(InsumoHospitalario.EstadoInsumo.ACTIVO);
         }
         insumoRepository.save(insumo);
 
