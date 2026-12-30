@@ -11,6 +11,7 @@ import com.clinic.cita_service.domain.TipoCita;
 import com.clinic.cita_service.exception.CitaConflictException;
 import com.clinic.cita_service.exception.ResourceNotFoundException;
 import com.clinic.cita_service.exception.ServiceUnavailableException;
+import com.clinic.cita_service.outbox.OutboxRelayService;
 import com.clinic.cita_service.repository.CitaRepository;
 import com.clinic.cita_service.repository.ExcepcionHorarioRepository;
 import com.clinic.cita_service.repository.TipoCitaRepository;
@@ -41,11 +42,16 @@ public class CitaService {
     private final PacientesClient pacientesClient;
     private final PersonalClient personalClient;
     private final FranquiciasClient franquiciasClient;
+    private final DoctorAgendaService doctorAgendaService;
+    private final OutboxRelayService outboxRelayService;
 
     @Transactional
     public CitaResponseDTO crearCita(CitaRequestDTO citaRequest) {
         // Validar aspectos básicos de la solicitud
         validarSolicitudCita(citaRequest);
+
+        // HIS-02 (SOL-03): serializa creación de cita y baja de médico sobre la misma fila
+        doctorAgendaService.lockAndEnsureOpen(citaRequest.getDoctorId());
 
         // Validar existencia de paciente
         if (!pacientesClient.checkPacienteExiste(citaRequest.getPacienteId())) {
@@ -118,6 +124,12 @@ public class CitaService {
         cita.setMotivo(citaRequest.getMotivo());
 
         Cita savedCita = citaRepository.save(cita);
+        // HIS-03: persistir evento de dominio en outbox_event dentro de la misma transacción
+        String payload = String.format(
+                "{\"citaId\":%d,\"doctorId\":%d,\"pacienteId\":%d,\"sedeId\":%d,\"estado\":\"%s\"}",
+                savedCita.getId(), savedCita.getDoctorId(), savedCita.getPacienteId(),
+                savedCita.getSedeId(), savedCita.getEstado().name());
+        outboxRelayService.enqueue("CITA", String.valueOf(savedCita.getId()), "his.citas.created", payload);
         return CitaResponseDTO.fromEntity(savedCita);
     }
 

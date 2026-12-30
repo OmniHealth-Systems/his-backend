@@ -16,9 +16,18 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
     @Query(value = "SELECT * FROM cita c " +
             "WHERE c.doctor_id = :doctorId " +
             "AND c.fecha_cita = :fecha " +
-            "AND ((c.hora_cita <= :horaFin " +
-            "AND ADDTIME(c.hora_cita, SEC_TO_TIME(c.duracion_minutos * 60)) >= :horaInicio))",
+            "AND c.estado IN ('PROGRAMADA', 'CONFIRMADA') " +
+            "AND (c.hora_cita < :horaFin " +
+            "AND ADDTIME(c.hora_cita, SEC_TO_TIME(c.duracion_minutos * 60)) > :horaInicio)",
             nativeQuery = true)
     List<Cita> findConflictingCitas(Long doctorId, LocalDate fecha, LocalTime horaInicio, LocalTime horaFin);
+
+    @Query(value = "SELECT COUNT(*) FROM cita c " +
+            "WHERE c.doctor_id = :doctorId " +
+            "AND c.estado IN ('PROGRAMADA', 'CONFIRMADA') " +
+            "AND c.fecha_cita >= :today",
+            nativeQuery = true)
+    long countActiveFutureByDoctorId(Long doctorId, LocalDate today);
+
     List<Cita> findByPacienteId(Long pacienteId);
 }
